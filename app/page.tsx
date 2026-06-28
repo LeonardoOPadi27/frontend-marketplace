@@ -1,65 +1,149 @@
-import Image from "next/image";
+import { cookies } from "next/headers";
+import Link from "next/link";
+import { API_URL } from "@/lib/api";
+import { AUTH_COOKIE } from "@/lib/auth";
+import type { ApiResponse, Category, Product } from "@/types/product";
 
-export default function Home() {
+export const dynamic = "force-dynamic";
+
+async function getProducts(token: string, categoryId?: string): Promise<Product[]> {
+  try {
+    const query = categoryId ? `?categoryId=${encodeURIComponent(categoryId)}` : "";
+    const response = await fetch(`${API_URL}/products${query}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    });
+
+    if (!response.ok) return [];
+
+    const result: ApiResponse<Product[]> = await response.json();
+    return result.success ? result.data : [];
+  } catch (error) {
+    console.error("Error al obtener productos:", error);
+    return [];
+  }
+}
+
+async function getCategories(token: string): Promise<Category[]> {
+  try {
+    const response = await fetch(`${API_URL}/categories`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    });
+
+    if (!response.ok) return [];
+
+    const result: ApiResponse<Category[]> = await response.json();
+    return result.success ? result.data : [];
+  } catch (error) {
+    console.error("Error al obtener categorías:", error);
+    return [];
+  }
+}
+
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ category?: string }>;
+}) {
+  const token = (await cookies()).get(AUTH_COOKIE)?.value || "";
+  const { category } = await searchParams;
+  const [products, categories] = await Promise.all([
+    getProducts(token, category),
+    getCategories(token),
+  ]);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+    <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+      <div className="mb-8">
+        <p className="mb-2 text-sm font-semibold uppercase tracking-[0.2em] text-blue-600">
+          Mini Marketplace
+        </p>
+        <h1 className="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">
+          Productos
+        </h1>
+        <p className="mt-3 max-w-2xl text-slate-600">
+          Explora los productos disponibles y filtra el catálogo por categoría.
+        </p>
+      </div>
+
+      <div className="mb-8 flex flex-wrap gap-2">
+        <Link
+          href="/"
+          className={`rounded-full px-4 py-2 text-sm font-semibold ${
+            !category
+              ? "bg-slate-950 text-white"
+              : "border border-slate-300 bg-white text-slate-600 hover:border-slate-500"
+          }`}
+        >
+          Todos
+        </Link>
+        {categories.map((item) => (
+          <Link
+            key={item.id}
+            href={`/?category=${item.id}`}
+            className={`rounded-full px-4 py-2 text-sm font-semibold ${
+              category === String(item.id)
+                ? "bg-slate-950 text-white"
+                : "border border-slate-300 bg-white text-slate-600 hover:border-slate-500"
+            }`}
           >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+            {item.nombre}
+          </Link>
+        ))}
+      </div>
+
+      {products.length === 0 ? (
+        <div className="rounded-2xl border border-slate-200 bg-white px-6 py-16 text-center shadow-sm">
+          <p className="text-slate-500">No hay productos en esta categoría.</p>
         </div>
-      </main>
+      ) : (
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {products.map((product) => (
+            <Link
+              key={product.id}
+              href={`/products/${product.id}`}
+              className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-1 hover:border-blue-200 hover:shadow-lg"
+            >
+              {product.ImageUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={product.ImageUrl}
+                  alt={product.nombre}
+                  className="h-48 w-full object-cover"
+                  loading="lazy"
+                />
+              ) : (
+                <div className="flex h-48 items-center justify-center bg-blue-50 text-3xl font-bold text-blue-700">
+                  {product.nombre.charAt(0).toUpperCase()}
+                </div>
+              )}
+
+              <div className="flex min-h-64 flex-col p-6">
+                {product.category && (
+                  <span className="mb-3 w-fit rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+                    {product.category.nombre}
+                  </span>
+                )}
+                <h2 className="text-xl font-semibold text-slate-950 group-hover:text-blue-700">
+                  {product.nombre}
+                </h2>
+                <p className="mt-3 line-clamp-2 flex-1 text-sm leading-6 text-slate-600">
+                  {product.descripcion || "Producto disponible en nuestra tienda."}
+                </p>
+                <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-5">
+                  <span className="text-2xl font-bold text-slate-950">
+                    S/ {Number(product.precio).toFixed(2)}
+                  </span>
+                  <span className="text-sm font-semibold text-blue-600">
+                    Ver detalle →
+                  </span>
+                </div>
+              </div>
+            </Link>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
